@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env
+*.log
+.teacher-credentials.json
+frontend/android/app/build/
+frontend/android/.gradle/
+frontend/android/local.properties
+frontend/android/build/
+frontend/android/app/src/main/assets/public/
+.DS_Store
+
+# Local Gradle cache and environment files
+.gradle-home/
+.env.*
+!.env.example
+

@@ -1,0 +1,164 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
+}
+
+enum SessionStatus {
+  ACTIVE
+  CLOSED
+}
+
+enum SessionType {
+  LECTURE
+  PRACTICE
+  LABORATORY
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  firstName    String   @default("")
+  lastName     String   @default("")
+  phone        String?
+  role         Role
+  groupId      String?
+  createdAt    DateTime @default(now())
+
+  group         Group?             @relation("GroupStudents", fields: [groupId], references: [id], onDelete: SetNull)
+  curatedGroups Group[]            @relation("GroupCurator")
+  lessons       Lesson[]           @relation("TeacherLessons")
+  sessions      AttendanceSession[]
+  records       AttendanceRecord[]
+
+  @@index([role])
+  @@index([groupId])
+  @@map("users")
+}
+
+model Group {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  curatorId String?
+  curator   User?    @relation("GroupCurator", fields: [curatorId], references: [id], onDelete: SetNull)
+  students  User[]   @relation("GroupStudents")
+  lessons   Lesson[]
+
+  @@map("groups")
+}
+
+model Subject {
+  id      String   @id @default(cuid())
+  name    String   @unique
+  lessons Lesson[]
+
+  @@map("subjects")
+}
+
+model Building {
+  id        String @id @default(cuid())
+  name      String @unique
+  latitude  Float
+  longitude Float
+  radiusM   Int    @default(80)
+  rooms     Room[]
+
+  @@map("buildings")
+}
+
+model Room {
+  id         String   @id @default(cuid())
+  name       String
+  buildingId String
+  building   Building @relation(fields: [buildingId], references: [id], onDelete: Restrict)
+  lessons    Lesson[]
+  sessions   AttendanceSession[]
+
+  @@unique([buildingId, name])
+  @@map("rooms")
+}
+
+model Lesson {
+  id        String  @id @default(cuid())
+  subjectId String
+  groupId   String
+  teacherId String
+  roomId    String
+  weekday   Int
+  startTime String
+  endTime   String
+
+  subject  Subject @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  group    Group   @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  teacher  User    @relation("TeacherLessons", fields: [teacherId], references: [id], onDelete: Restrict)
+  room     Room    @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  sessions AttendanceSession[]
+
+  @@index([teacherId])
+  @@index([groupId])
+  @@map("lessons")
+}
+
+model AttendanceSession {
+  id             String        @id @default(cuid())
+  lessonId       String
+  sessionType    SessionType    @default(LECTURE)
+  teacherId      String
+  roomId         String
+  startedAt      DateTime      @default(now())
+  expiresAt      DateTime
+  endedAt        DateTime?
+  durationMin    Int
+  tokenWindowSec Int
+  radiusM        Int
+  lateAfterMin   Int
+  secret         String
+  status         SessionStatus @default(ACTIVE)
+
+  lesson  Lesson             @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  teacher User               @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  room    Room               @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  records AttendanceRecord[]
+
+  @@index([status])
+  @@index([teacherId])
+  @@index([lessonId])
+  @@map("attendance_sessions")
+}
+
+model AttendanceRecord {
+  id        String           @id @default(cuid())
+  sessionId String
+  studentId String
+  status    AttendanceStatus
+  markedAt  DateTime         @default(now())
+  latitude  Float?
+  longitude Float?
+  distanceM Float?
+  manual    Boolean          @default(false)
+
+  session AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student User              @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  // защита от повторной отметки одного аккаунта на одно занятие
+  @@unique([sessionId, studentId])
+  @@index([studentId])
+  @@map("attendance_records")
+}
